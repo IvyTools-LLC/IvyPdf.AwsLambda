@@ -1,0 +1,11 @@
+/publish/
+/.aws-sam/
+/samconfig.toml
+/event.json
+/response.json
+/output.md
+
+bin/
+obj/
+artifacts/
+.vs/

@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: IvyPdf Layout PDF-to-gzip-Markdown example (4 MB PDF limit)
+Parameters:
+  IvyPdfLicenseStatus:
+    Type: String
+    AllowedValues: [Community, Commercial, Enterprise]
+    Description: Declare the applicable license category. All categories provide identical functionality. No license key is needed.
+  AllowedOrigins:
+    Type: CommaDelimitedList
+    Default: https://ivytools.net,https://www.ivytools.net,http://127.0.0.1:4321,http://localhost:4321,http://127.0.0.1:4323,http://localhost:4323,https://d3nignmkqamm8s.cloudfront.net
+    Description: Exact browser origins; CORS is not authentication.
+Resources:
+  LogGroup:
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/ivy-layout-demo
+      # Omit RetentionInDays so invocation logs never expire.
+  MarkdownFunction:
+    Type: AWS::Serverless::Function
+    DependsOn: LogGroup
+    Properties:
+      FunctionName: ivy-layout-demo
+      CodeUri: publish/
+      Handler: IvyPdf.Layout.Lambda::IvyPdf.Layout.Lambda.Function::FunctionHandler
+      Runtime: dotnet10
+      Architectures: [x86_64]
+      MemorySize: 2048
+      Timeout: 120
+      ReservedConcurrentExecutions: 2
+      Environment:
+        Variables:
+          IVYPDF_LICENSE_STATUS: !Ref IvyPdfLicenseStatus
+      FunctionUrlConfig:
+        AuthType: AWS_IAM
+        InvokeMode: BUFFERED
+        Cors:
+          AllowOrigins: !Ref AllowedOrigins
+          AllowMethods: [POST]
+          AllowHeaders: [content-type, x-amz-content-sha256, authorization, x-amz-date, x-amz-security-token]
+          MaxAge: 300
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: ivy-layout-demo
+        OriginAccessControlOriginType: lambda
+        SigningBehavior: always
+        SigningProtocol: sigv4
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      Tags:
+        - Key: Project
+          Value: IvyLayoutDemo
+      DistributionConfig:
+        Comment: Ivy Layout PDF to Markdown demo
+        Enabled: true
+        HttpVersion: http2
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: Lambda
+            DomainName: !Select [2, !Split ['/', !GetAtt MarkdownFunctionUrl.FunctionUrl]]
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+              OriginReadTimeout: 60
+        DefaultCacheBehavior:
+          TargetOriginId: Lambda
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+          CachedMethods: [GET, HEAD, OPTIONS]
+          CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+          Compress: false
+        ViewerCertificate:
+          CloudFrontDefaultCertificate: true
+  UrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MarkdownFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: cloudfront.amazonaws.com
+      FunctionUrlAuthType: AWS_IAM
+      SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref MarkdownFunction
+      Action: lambda:InvokeFunction
+      Principal: cloudfront.amazonaws.com
+      InvokedViaFunctionUrl: true
+      SourceArn: !Sub arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}
+Outputs:
+  DemoEndpoint:
+    Description: Public rate-limited conversion endpoint; POST application/pdf and request application/json for preview data.
+    Value: !Sub https://${Distribution.DomainName}/convert
+  DistributionId:
+    Value: !Ref Distribution
+  OriginAccessControlId:
+    Value: !GetAtt OriginAccessControl.Id
+  FunctionUrl:
+    Description: IAM-protected URL. Unsigned browser requests will get 403 until an authenticated proxy is configured.
+    Value: !GetAtt MarkdownFunctionUrl.FunctionUrl
+  FunctionArn:
+    Value: !GetAtt MarkdownFunction.Arn

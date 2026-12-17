@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AWSProjectType>Lambda</AWSProjectType>
+    <GenerateRuntimeConfigurationFiles>true</GenerateRuntimeConfigurationFiles>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <!-- Costura embeds some dependencies; do not trim or use Native AOT. -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishAot>false</PublishAot>
+    <UseRepositoryProjects Condition="'$(UseRepositoryProjects)' == ''">false</UseRepositoryProjects>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Amazon.Lambda.Core" Version="3.4.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseRepositoryProjects)' == 'true'">
+    <ProjectReference Include="../../../src/IvyPdf.Layout/IvyPdf.Layout.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseRepositoryProjects)' != 'true'">
+    <PackageReference Include="IvyPdf.Layout" Version="1.71.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="IvyPdf.Layout.Lambda.Tests" />
+  </ItemGroup>
+</Project>
